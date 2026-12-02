@@ -1,0 +1,188 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ClippingAuto &ndash; Post to TikTok</title>
+<style>
+*{box-sizing:border-box}body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;margin:0;background:#f6f6f7;color:#161823}
+header{background:#fff;border-bottom:1px solid #e3e3e6;padding:.7em 1.2em;display:flex;align-items:center;justify-content:space-between}
+header b{font-size:1.1em}main{max-width:1000px;margin:1.2em auto;padding:0 1em}
+.card{background:#fff;border:1px solid #e3e3e6;border-radius:12px;padding:1.2em}
+.grid{display:grid;grid-template-columns:300px 1fr;gap:1.2em}
+video{width:100%;border-radius:10px;background:#000;aspect-ratio:9/16}
+label{font-weight:600;display:block;margin:.9em 0 .3em}textarea{width:100%;min-height:90px;padding:.6em;border:1px solid #ccc;border-radius:8px;font:inherit}
+select{width:100%;padding:.55em;border:1px solid #ccc;border-radius:8px;font:inherit;background:#fff}
+.row{display:flex;gap:1.4em;flex-wrap:wrap}.row label{font-weight:400;display:flex;gap:.4em;align-items:center;margin:.2em 0}
+.dis{color:#999}.note{color:#555;font-size:.9em;margin:.3em 0}.warn{color:#b35c00;font-size:.92em}.err{color:#c0002a}
+.btn{background:#fe2c55;color:#fff;border:0;border-radius:8px;padding:.75em 1.6em;font-size:1em;font-weight:600;cursor:pointer}
+.btn[disabled]{background:#f3a6b6;cursor:not-allowed}.btn.dark{background:#161823}
+.creator{display:flex;align-items:center;gap:.7em;padding:.6em;border:1px solid #eee;border-radius:10px;background:#fafafa}
+.creator img{width:44px;height:44px;border-radius:50%}.switch{display:flex;align-items:center;gap:.6em;margin-top:.9em}
+.consent{margin:1.1em 0 .6em;font-size:.95em}.hidden{display:none}#status{white-space:pre-wrap}
+footer{max-width:1000px;margin:1.5em auto;padding:0 1em;font-size:.85em;color:#666}footer a{color:#0b63c5}
+@media(max-width:760px){.grid{grid-template-columns:1fr}}
+</style></head><body>
+<header><b>ClippingAuto</b><span id="hdr"></span></header>
+<main>
+<section id="connect" class="card hidden">
+  <h2>Post your clip to TikTok</h2>
+  <p>Connect your TikTok account to publish this clip. ClippingAuto will ask TikTok for permission to read your basic profile and to upload and publish videos you choose.</p>
+  <button id="connectBtn" class="btn dark">Connect with TikTok</button>
+  <p class="note">You'll be redirected to TikTok to log in and authorize ClippingAuto.</p>
+</section>
+<section id="loading" class="card hidden"><p id="loadingMsg">Loading&hellip;</p></section>
+<section id="compose" class="card hidden">
+  <div class="grid">
+    <div><video id="preview" controls playsinline preload="metadata"></video><p class="note" id="vmeta"></p></div>
+    <div>
+      <div class="creator"><img id="avatar" alt=""><div>Posting to TikTok as<br><b id="nickname"></b> <span class="note" id="username"></span></div></div>
+      <p id="limitMsg" class="err hidden"></p>
+      <label for="title">Caption</label>
+      <textarea id="title" maxlength="2200"></textarea>
+      <label for="privacy">Who can view this video</label>
+      <select id="privacy"><option value="" selected disabled>Select privacy level</option></select>
+      <p id="privacyHint" class="warn hidden"></p>
+      <label>Allow users to</label>
+      <div class="row">
+        <label id="lc"><input type="checkbox" id="allowComment"> Comment</label>
+        <label id="ld"><input type="checkbox" id="allowDuet"> Duet</label>
+        <label id="ls"><input type="checkbox" id="allowStitch"> Stitch</label>
+      </div>
+      <div class="switch"><input type="checkbox" id="commercial" role="switch"><label for="commercial" style="margin:0">Disclose video content</label></div>
+      <p class="note">Turn on to disclose that this video promotes goods or services in exchange for something of value. Your video could promote yourself, a third party, or both.</p>
+      <div id="commercialBox" class="hidden" style="padding-left:1.2em">
+        <label style="font-weight:400"><input type="checkbox" id="yourBrand"> <b>Your brand</b> &ndash; You are promoting yourself or your own business.</label>
+        <label style="font-weight:400" id="lbBranded"><input type="checkbox" id="branded"> <b>Branded content</b> &ndash; You are promoting another brand or a third party.</label>
+        <p id="labelMsg" class="warn hidden"></p>
+      </div>
+      <p class="consent" id="consent"></p>
+      <p class="note">After you post, it may take a few minutes for your video to process and appear on your TikTok profile.</p>
+      <span id="postWrap"><button id="postBtn" class="btn" disabled>Post</button></span>
+      <p id="postErr" class="err"></p>
+    </div>
+  </div>
+</section>
+<section id="statusCard" class="card hidden">
+  <h2>Posting to TikTok</h2>
+  <p id="status">Uploading your video&hellip;</p>
+  <p class="note">Your video is being processed by TikTok. This may take a few minutes before it is visible on your profile.</p>
+  <button id="again" class="btn dark hidden">Back</button>
+</section>
+<p id="fatal" class="err"></p>
+</main>
+<footer><a href="/clippingauto/">About ClippingAuto</a> &middot; <a href="/clippingauto/terms/">Terms of Service</a> &middot; <a href="/clippingauto/privacy/">Privacy Policy</a> &middot; <a href="#" id="disconnect" class="hidden">Disconnect TikTok</a></footer>
+<script>
+const HELPER = "http://127.0.0.1:8765";
+const MUC = '<a href="https://www.tiktok.com/legal/page/global/music-usage-confirmation/en" target="_blank" rel="noopener">Music Usage Confirmation</a>';
+const BCP = '<a href="https://www.tiktok.com/legal/page/global/bc-policy/en" target="_blank" rel="noopener">Branded Content Policy</a>';
+const LABELS = {PUBLIC_TO_EVERYONE:"Everyone", MUTUAL_FOLLOW_FRIENDS:"Friends", FOLLOWER_OF_CREATOR:"Followers", SELF_ONLY:"Only me"};
+const $ = id => document.getElementById(id);
+const show = id => ["connect","loading","compose","statusCard"].forEach(s => $(s).classList.toggle("hidden", s !== id));
+let creator = null, meta = null;
+
+async function api(path, opts={}) {
+  const r = await fetch(HELPER + path, {...opts, headers: {"Content-Type":"application/json"}});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || (j.error && j.error.code && j.error.code !== "ok")) {
+    const e = new Error((j.error && (j.error.message || j.error.code)) || ("HTTP " + r.status)); e.code = j.error && j.error.code; throw e;
+  }
+  return j;
+}
+
+async function connect() {
+  try { const {url} = await api("/auth_url"); location.href = url; }
+  catch (e) { $("fatal").textContent = "Could not start TikTok login: " + e.message; }
+}
+
+function updateUI() {
+  const priv = $("privacy").value, on = $("commercial").checked, yb = $("yourBrand").checked, bc = $("branded").checked;
+  $("commercialBox").classList.toggle("hidden", !on);
+  // Branded content cannot be private
+  const selfOpt = [...$("privacy").options].find(o => o.value === "SELF_ONLY");
+  if (selfOpt) { const blk = on && bc; selfOpt.disabled = blk; selfOpt.title = blk ? "Branded content visibility cannot be set to private." : ""; }
+  const brandedBlocked = priv === "SELF_ONLY";
+  $("branded").disabled = brandedBlocked; $("lbBranded").classList.toggle("dis", brandedBlocked);
+  $("lbBranded").title = brandedBlocked ? "Branded content visibility cannot be set to private." : "";
+  if (brandedBlocked && bc) { $("branded").checked = false; }
+  $("privacyHint").textContent = brandedBlocked && on ? "Branded content visibility cannot be set to private." : "";
+  $("privacyHint").classList.toggle("hidden", !(brandedBlocked && on));
+  const bc2 = $("branded").checked;
+  let lab = "";
+  if (on && bc2) lab = "Your video will be labeled as 'Paid partnership'";
+  else if (on && yb) lab = "Your video will be labeled as 'Promotional content'";
+  $("labelMsg").textContent = lab; $("labelMsg").classList.toggle("hidden", !lab);
+  $("consent").innerHTML = (on && bc2) ? `By posting, you agree to TikTok's ${BCP} and ${MUC}.` : `By posting, you agree to TikTok's ${MUC}.`;
+  const discIncomplete = on && !yb && !bc2;
+  const blocked = !creator || creator._cannotPost || creator._tooLong;
+  $("postBtn").disabled = !priv || discIncomplete || blocked;
+  $("postWrap").title = discIncomplete ? "You need to indicate if your content promotes yourself, a third party, or both." : (!priv ? "Select who can view this video." : "");
+}
+
+async function loadComposer() {
+  show("loading"); $("loadingMsg").textContent = "Loading your TikTok account…";
+  try {
+    meta = await api("/video_meta");
+    const res = await api("/creator_info"); creator = res.data || {};
+  } catch (e) {
+    if (e.code === "not_connected") { show("connect"); return; }
+    if (e.code && /spam|cap|too_many/.test(e.code)) { creator = {_cannotPost:true}; }
+    else { show("connect"); $("fatal").textContent = "Could not load your TikTok account: " + e.message; return; }
+  }
+  $("avatar").src = creator.creator_avatar_url || ""; $("nickname").textContent = creator.creator_nickname || "";
+  $("username").textContent = creator.creator_username ? "@" + creator.creator_username : "";
+  $("hdr").textContent = creator.creator_nickname ? "Connected: " + creator.creator_nickname : "";
+  $("disconnect").classList.remove("hidden");
+  const sel = $("privacy");
+  (creator.privacy_level_options || []).forEach(v => { const o = document.createElement("option"); o.value = v; o.textContent = LABELS[v] || v; sel.appendChild(o); });
+  [["comment_disabled","allowComment","lc"],["duet_disabled","allowDuet","ld"],["stitch_disabled","allowStitch","ls"]].forEach(([k,id,l]) => {
+    if (creator[k]) { $(id).disabled = true; $(l).classList.add("dis"); $(l).title = "Disabled in your TikTok settings"; }
+  });
+  $("preview").src = HELPER + "/video.mp4"; $("title").value = meta.caption || "";
+  $("vmeta").textContent = `Video · ${Math.round(meta.duration_sec)} s`;
+  const max = creator.max_video_post_duration_sec;
+  if (creator._cannotPost) { $("limitMsg").textContent = "This account can't make more posts right now. Please try again later."; $("limitMsg").classList.remove("hidden"); }
+  else if (max && meta.duration_sec > max) { creator._tooLong = true; $("limitMsg").textContent = `This video is longer than your account allows (${max} s). Please choose a shorter clip.`; $("limitMsg").classList.remove("hidden"); }
+  show("compose"); updateUI();
+}
+
+async function post() {
+  $("postErr").textContent = ""; $("postBtn").disabled = true;
+  const body = {
+    title: $("title").value, privacy_level: $("privacy").value,
+    allow_comment: $("allowComment").checked, allow_duet: $("allowDuet").checked, allow_stitch: $("allowStitch").checked,
+    commercial_on: $("commercial").checked,
+    brand_organic_toggle: $("commercial").checked && $("yourBrand").checked,
+    brand_content_toggle: $("commercial").checked && $("branded").checked, consent: true };
+  show("statusCard"); $("status").textContent = "Uploading your video to TikTok…";
+  try {
+    const {publish_id} = await api("/post", {method:"POST", body: JSON.stringify(body)});
+    poll(publish_id, 0);
+  } catch (e) { $("status").textContent = "Posting failed: " + e.message; $("again").classList.remove("hidden"); }
+}
+
+const STATUS_TEXT = {PROCESSING_UPLOAD:"Uploading…", PROCESSING_DOWNLOAD:"TikTok is receiving your video…", SEND_TO_USER_INBOX:"Sent to your TikTok inbox.", PUBLISH_COMPLETE:"Posted! Your video is now on your TikTok profile.", FAILED:"Failed"};
+async function poll(id, n) {
+  try {
+    const r = await api("/status?publish_id=" + encodeURIComponent(id)); const d = r.data || {};
+    let t = "Status: " + (STATUS_TEXT[d.status] || d.status || "processing") + (d.fail_reason ? " (" + d.fail_reason + ")" : "");
+    if (d.status !== "PUBLISH_COMPLETE" && d.status !== "FAILED") t += "\nProcessing — this may take a few minutes.";
+    $("status").textContent = t;
+    if (d.status === "PUBLISH_COMPLETE" || d.status === "FAILED") { $("again").classList.remove("hidden"); return; }
+  } catch (e) { $("status").textContent = "Checking status… (" + e.message + ")"; }
+  if (n < 60) setTimeout(() => poll(id, n + 1), 4000);
+}
+
+$("connectBtn").onclick = connect; $("postBtn").onclick = post; $("again").onclick = () => location.reload();
+["privacy","commercial","yourBrand","branded"].forEach(id => $(id).addEventListener("change", updateUI));
+$("disconnect").onclick = async ev => { ev.preventDefault(); try { await api("/disconnect", {method:"POST", body:"{}"}); } catch(e){} location.href = location.pathname; };
+
+(async () => {
+  const p = new URLSearchParams(location.hash.slice(1));
+  if (p.get("error")) { history.replaceState(null, "", location.pathname); show("connect"); $("fatal").textContent = "TikTok login was cancelled: " + (p.get("error_description") || p.get("error")); return; }
+  if (p.get("code")) {
+    history.replaceState(null, "", location.pathname); show("loading"); $("loadingMsg").textContent = "Connecting your TikTok account…";
+    try { await api("/exchange", {method:"POST", body: JSON.stringify({code: p.get("code"), state: p.get("state")})}); }
+    catch (e) { show("connect"); $("fatal").textContent = "Could not connect: " + e.message; return; }
+  }
+  try { const h = await (await fetch(HELPER + "/health")).json(); if (!h.connected) { show("connect"); return; } }
+  catch (e) { show("connect"); $("fatal").textContent = "ClippingAuto helper is not running."; return; }
+  loadComposer();
+})();
+</script></body></html>
