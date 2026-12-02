@@ -69,16 +69,35 @@ footer{max-width:1000px;margin:1.5em auto;padding:0 1em;font-size:.85em;color:#6
 </main>
 <footer><a href="/clippingauto/">About ClippingAuto</a> &middot; <a href="/clippingauto/terms/">Terms of Service</a> &middot; <a href="/clippingauto/privacy/">Privacy Policy</a> &middot; <a href="#" id="disconnect" class="hidden">Disconnect TikTok</a></footer>
 <script>
-const HELPER = "http://127.0.0.1:8765";
+function loadHelperConfig() {
+  const p = new URLSearchParams(location.hash.slice(1));
+  if (p.get("h") && p.get("k")) {
+    sessionStorage.setItem("ca_helper", p.get("h"));
+    sessionStorage.setItem("ca_key", p.get("k"));
+    p.delete("h"); p.delete("k");
+    const rest = p.toString();
+    history.replaceState(null, "", location.pathname + location.search + (rest ? "#" + rest : ""));
+  }
+  return {
+    base: (sessionStorage.getItem("ca_helper") || "http://127.0.0.1:8765").replace(/\/$/, ""),
+    key: sessionStorage.getItem("ca_key") || ""
+  };
+}
+const {base: HELPER, key: KEY} = loadHelperConfig();
 const MUC = '<a href="https://www.tiktok.com/legal/page/global/music-usage-confirmation/en" target="_blank" rel="noopener">Music Usage Confirmation</a>';
 const BCP = '<a href="https://www.tiktok.com/legal/page/global/bc-policy/en" target="_blank" rel="noopener">Branded Content Policy</a>';
 const LABELS = {PUBLIC_TO_EVERYONE:"Everyone", MUTUAL_FOLLOW_FRIENDS:"Friends", FOLLOWER_OF_CREATOR:"Followers", SELF_ONLY:"Only me"};
 const $ = id => document.getElementById(id);
 const show = id => ["connect","loading","compose","statusCard"].forEach(s => $(s).classList.toggle("hidden", s !== id));
 let creator = null, meta = null;
+function authHeaders(extra={}) {
+  const h = Object.assign({}, extra);
+  if (KEY) h["X-CA-Key"] = KEY;
+  return h;
+}
 
 async function api(path, opts={}) {
-  const r = await fetch(HELPER + path, {...opts, headers: {"Content-Type":"application/json"}});
+  const r = await fetch(HELPER + path, {...opts, headers: authHeaders({"Content-Type":"application/json"})});
   const j = await r.json().catch(() => ({}));
   if (!r.ok || (j.error && j.error.code && j.error.code !== "ok")) {
     const e = new Error((j.error && (j.error.message || j.error.code)) || ("HTTP " + r.status)); e.code = j.error && j.error.code; throw e;
@@ -134,7 +153,7 @@ async function loadComposer() {
   [["comment_disabled","allowComment","lc"],["duet_disabled","allowDuet","ld"],["stitch_disabled","allowStitch","ls"]].forEach(([k,id,l]) => {
     if (creator[k]) { $(id).disabled = true; $(l).classList.add("dis"); $(l).title = "Disabled in your TikTok settings"; }
   });
-  $("preview").src = HELPER + "/video.mp4"; $("title").value = meta.caption || "";
+  $("preview").src = HELPER + "/video.mp4" + (KEY ? "?k=" + encodeURIComponent(KEY) : ""); $("title").value = meta.caption || "";
   $("vmeta").textContent = `Video · ${Math.round(meta.duration_sec)} s`;
   const max = creator.max_video_post_duration_sec;
   if (creator._cannotPost) { $("limitMsg").textContent = "This account can't make more posts right now. Please try again later."; $("limitMsg").classList.remove("hidden"); }
@@ -181,7 +200,7 @@ $("disconnect").onclick = async ev => { ev.preventDefault(); try { await api("/d
     try { await api("/exchange", {method:"POST", body: JSON.stringify({code: p.get("code"), state: p.get("state")})}); }
     catch (e) { show("connect"); $("fatal").textContent = "Could not connect: " + e.message; return; }
   }
-  try { const h = await (await fetch(HELPER + "/health")).json(); if (!h.connected) { show("connect"); return; } }
+  try { const h = await (await fetch(HELPER + "/health", {headers: authHeaders()})).json(); if (!h.ok) throw new Error("unauthorized"); if (!h.connected) { show("connect"); return; } }
   catch (e) { show("connect"); $("fatal").textContent = "ClippingAuto helper is not running."; return; }
   loadComposer();
 })();
